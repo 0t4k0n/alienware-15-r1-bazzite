@@ -176,7 +176,9 @@ ostree-rechunk $target_image=image_name $tag=default_tag:
     UPSTREAM_VERSION="$(podman run --rm --entrypoint /usr/bin/bash \
       "${RPM_OSTREE_CHUNKER_IMAGE}" -c \
       'source /usr/lib/os-release; printf "%s\n" "${IMAGE_ID##*-}"')"
-    [[ "${UPSTREAM_VERSION}" =~ ^[0-9]+\.[0-9]{8}$ ]]
+    # Bazzite owns the IMAGE_ID format. Reject only an absent or whitespace-
+    # containing value instead of duplicating its evolving version grammar.
+    [[ -n "${UPSTREAM_VERSION}" && "${UPSTREAM_VERSION}" != *[[:space:]]* ]]
 
     GRAPHROOT="$(podman info --format '{{ '{{.Store.GraphRoot}}' }}')"
 
