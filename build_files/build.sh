@@ -305,35 +305,6 @@ jq '.transports.docker["ghcr.io/0t4k0n"] = [{
 install -m 0644 "${policy_tmp}" /etc/containers/policy.json
 rm -f "${policy_tmp}"
 
-# NordVPN and ChatGPT are installed from their signed upstream repositories.
-# Every scheduled build resolves their current package versions.
-dnf5 install -y \
-    nordvpn \
-    chatgpt
-
-# The upstream GUI RPM installs its application payload below /opt. In bootc
-# images /opt is a symlink to the persistent /var/opt, which RPM deliberately
-# refuses to traverse and which would not be versioned with the deployment.
-# Install with a temporary real /opt, then relocate the self-contained Flutter
-# bundle into immutable /usr and point the packaged launcher at its new home.
-test "$(readlink /opt)" = "var/opt"
-unlink /opt
-mkdir /opt
-dnf5 install -y nordvpn-gui
-mv /opt/nordvpn-gui /usr/lib/nordvpn-gui
-rmdir /opt
-ln -s var/opt /opt
-ln -sfn /usr/lib/nordvpn-gui/nordvpn-gui /usr/sbin/nordvpn-gui
-
-# Seed NordVPN's mutable database on first boot without shipping regular files
-# directly in /var, which is persistent state outside the image deployment.
-if [[ -d /var/lib/nordvpn/data ]]; then
-    mkdir -p /usr/share/nordvpn
-    mv /var/lib/nordvpn/data /usr/share/nordvpn/data
-fi
-
-# Preserve the service policy already validated on the running machine.
-systemctl enable nordvpnd.service
 systemctl enable alienware-hibernation-swap-prepare.service
 systemctl disable nvidia-persistenced.service || true
 
