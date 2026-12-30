@@ -59,6 +59,9 @@ Alienware 15 R1 boot hardware. It contains the required Intel graphics,
 storage, Btrfs, OSTree, LUKS and Plymouth support without depending on the
 GitHub Actions runner or embedding machine-specific storage identifiers and
 keys. NVIDIA remains available after switch-root through PRIME render offload.
+Dracut selects its standard boot modules from the Bazzite configuration;
+the build validates the resulting boot components and keeps an explicit
+kernel driver list for the laptop.
 
 ## Updates
 

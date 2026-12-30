@@ -16,29 +16,14 @@ fi
 readonly kernel="${kernels[0]}"
 readonly output="${INITRAMFS_OUTPUT:-/usr/lib/modules/${kernel}/initramfs.img}"
 readonly listing="/tmp/alienware-initramfs.list"
-readonly module_listing="/tmp/alienware-initramfs.modules"
 readonly keymap_source="/usr/lib/kbd/keymaps"
 readonly unpack_dir="$(mktemp -d /tmp/alienware-initramfs.XXXXXX)"
 
 cleanup() {
     rm -rf "${unpack_dir}"
-    rm -f "${listing}" "${module_listing}"
+    rm -f "${listing}"
 }
 trap cleanup EXIT
-
-# This is the Dracut module inventory of the known-good 44 MiB initramfs
-# generated on the Alienware 15 R1. It is intentionally explicit: CI must not
-# infer a boot configuration from the GitHub runner.
-dracut_modules=(
-    bash systemd
-    systemd-ask-password systemd-battery-check systemd-cryptsetup
-    systemd-initrd systemd-journald systemd-modules-load
-    systemd-sysctl systemd-tmpfiles systemd-udevd i18n drm plymouth ostree
-    systemd-sysusers btrfs crypt dm fs-lib kernel-modules
-    prefixdevname fido2
-    rootfs-block terminfo udev-rules dracut-systemd initqueue usrmount base
-    memstrack shell-interpreter shutdown openssl
-)
 
 # Early boot supports this laptop, removable USB keys, FIDO2 LUKS tokens and
 # the filesystems deliberately covered by the image. Module dependencies are
@@ -78,14 +63,16 @@ if [[ ! -d "${keymap_source}" ]]; then
 fi
 
 set +x
+# Follow the base's Dracut module selection without inspecting the CI host.
+# FIDO2 is an explicit addition; retain the Alienware exclusions.
 dracut --force "${output}" "${kernel}" \
     --no-hostonly \
     --no-hostonly-cmdline \
     --no-hostonly-i18n \
-    --modules "${dracut_modules[*]}" \
+    --add fido2 \
     --drivers "${kernel_drivers[*]}" \
     --omit-drivers "${omit_drivers[*]}" \
-    --omit "fips fips-crypto-policies nss-softokn pcsc pkcs11 tpm2-tss kernel-modules-extra systemd-pcrphase" \
+    --omit "fips fips-crypto-policies nss-softokn pcsc pkcs11 tpm2-tss kernel-modules-extra systemd-pcrphase systemd-pcrextend" \
     --filesystems "btrfs ext4 exfat erofs overlay" \
     --fscks "fsck.btrfs e2fsck fsck.ext4 fsck.exfat" \
     --remove "/usr/lib/ossl-modules/fips.so /usr/lib64/ossl-modules/fips.so" \
@@ -93,16 +80,8 @@ dracut --force "${output}" "${kernel}" \
 set -x
 
 lsinitrd "${output}" > "${listing}"
-lsinitrd -m "${output}" > "${module_listing}"
+lsinitrd -m "${output}"
 (cd "${unpack_dir}" && lsinitrd --unpack "${output}")
-
-for module in "${dracut_modules[@]}"; do
-    if ! grep -Fxq "${module}" "${module_listing}"; then
-        printf 'Required declarative Dracut module is missing: %s\n' \
-            "${module}" >&2
-        exit 1
-    fi
-done
 
 boot_critical_drivers=(
     i915 xhci_pci ehci_pci usb_storage uas ahci sd_mod
@@ -128,6 +107,7 @@ required_patterns=(
     'cryptsetup'
     'usr/bin/btrfs'
     'usr/lib/ostree/ostree-prepare-root'
+    'usr/bin/plymouth'
     'usr/lib/udev/rules.d/64-btrfs-dm.rules'
     'usr/bin/loadkeys'
     'libfido2\.so'
@@ -176,6 +156,9 @@ done
 for forbidden_path in \
     '*/ossl-modules/fips.so' \
     '*/libtpm2*.so*' \
+    '*/libtss2*.so*' \
+    '*/libcryptsetup-token-systemd-tpm2.so*' \
+    '*/systemd-pcrextend' \
     '*/opensc*.so*' \
     '*/pcsc/*'; do
     if find "${unpack_dir}" -path "${forbidden_path}" -print -quit | grep -q .; then
